@@ -1,0 +1,135 @@
+steps:
+  # Build Backend
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/backend:$SHORT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/backend:latest'
+      - './backend'
+    id: 'build-backend'
+
+  # Build Frontend
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/frontend:$SHORT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/frontend:latest'
+      - '--build-arg'
+      - 'VITE_API_URL=https://api.${_DOMAIN}'
+      - './frontend'
+    id: 'build-frontend'
+
+  # Build AI Service
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/ai-service:$SHORT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/ai-service:latest'
+      - './ai_service'
+    id: 'build-ai-service'
+
+  # Build Verification Service
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/verification-service:$SHORT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/verification-service:latest'
+      - './verification_service'
+    id: 'build-verification-service'
+
+  # Push all images
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/backend']
+    id: 'push-backend'
+    waitFor: ['build-backend']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/frontend']
+    id: 'push-frontend'
+    waitFor: ['build-frontend']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/ai-service']
+    id: 'push-ai-service'
+    waitFor: ['build-ai-service']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/verification-service']
+    id: 'push-verification-service'
+    waitFor: ['build-verification-service']
+
+  # Deploy Backend
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'iap-backend'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/backend:$SHORT_SHA'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+    id: 'deploy-backend'
+    waitFor: ['push-backend']
+
+  # Deploy Frontend
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'iap-frontend'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/frontend:$SHORT_SHA'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+    id: 'deploy-frontend'
+    waitFor: ['push-frontend']
+
+  # Deploy AI Service
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'iap-ai-service'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/ai-service:$SHORT_SHA'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--no-allow-unauthenticated'
+      - '--ingress=internal'
+    id: 'deploy-ai-service'
+    waitFor: ['push-ai-service']
+
+  # Deploy Verification Service
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'iap-verification-service'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/iap-repo/verification-service:$SHORT_SHA'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--no-allow-unauthenticated'
+      - '--ingress=internal'
+    id: 'deploy-verification-service'
+    waitFor: ['push-verification-service']
+
+substitutions:
+  _REGION: us-central1
+  _DOMAIN: YOUR_DOMAIN.com
+
+options:
+  machineType: 'E2_HIGHCPU_8'
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1800s

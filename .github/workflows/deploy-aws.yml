@@ -1,0 +1,163 @@
+name: Deploy to AWS ECS
+
+on:
+  push:
+    branches:
+      - main
+      - production
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY_BACKEND: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/iap-backend
+  ECR_REGISTRY_FRONTEND: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/iap-frontend
+  ECR_REGISTRY_AI: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/iap-ai-service
+  ECR_REGISTRY_VERIFICATION: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/iap-verification
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install Backend Dependencies
+        run: |
+          cd backend
+          npm ci
+
+      - name: Run Backend Tests
+        run: |
+          cd backend
+          npm test
+
+  build-and-push:
+    name: Build and Push Docker Images
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build Backend Image
+        run: |
+          docker build -t ${{ env.ECR_REGISTRY_BACKEND }}:${{ github.sha }} \
+                       -t ${{ env.ECR_REGISTRY_BACKEND }}:latest \
+                       ./backend
+
+      - name: Build Frontend Image
+        run: |
+          docker build -t ${{ env.ECR_REGISTRY_FRONTEND }}:${{ github.sha }} \
+                       -t ${{ env.ECR_REGISTRY_FRONTEND }}:latest \
+                       ./frontend
+
+      - name: Build AI Service Image
+        run: |
+          docker build -t ${{ env.ECR_REGISTRY_AI }}:${{ github.sha }} \
+                       -t ${{ env.ECR_REGISTRY_AI }}:latest \
+                       ./ai_service
+
+      - name: Build Verification Service Image
+        run: |
+          docker build -t ${{ env.ECR_REGISTRY_VERIFICATION }}:${{ github.sha }} \
+                       -t ${{ env.ECR_REGISTRY_VERIFICATION }}:latest \
+                       ./verification_service
+
+      - name: Push Images to ECR
+        run: |
+          docker push ${{ env.ECR_REGISTRY_BACKEND }}:${{ github.sha }}
+          docker push ${{ env.ECR_REGISTRY_BACKEND }}:latest
+          docker push ${{ env.ECR_REGISTRY_FRONTEND }}:${{ github.sha }}
+          docker push ${{ env.ECR_REGISTRY_FRONTEND }}:latest
+          docker push ${{ env.ECR_REGISTRY_AI }}:${{ github.sha }}
+          docker push ${{ env.ECR_REGISTRY_AI }}:latest
+          docker push ${{ env.ECR_REGISTRY_VERIFICATION }}:${{ github.sha }}
+          docker push ${{ env.ECR_REGISTRY_VERIFICATION }}:latest
+
+  deploy:
+    name: Deploy to ECS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update Backend Service
+        run: |
+          aws ecs update-service --cluster production-iap-cluster \
+                                 --service production-iap-backend \
+                                 --force-new-deployment \
+                                 --region ${{ env.AWS_REGION }}
+
+      - name: Update Frontend Service
+        run: |
+          aws ecs update-service --cluster production-iap-cluster \
+                                 --service production-iap-frontend \
+                                 --force-new-deployment \
+                                 --region ${{ env.AWS_REGION }}
+
+      - name: Update AI Service
+        run: |
+          aws ecs update-service --cluster production-iap-cluster \
+                                 --service production-iap-ai-service \
+                                 --force-new-deployment \
+                                 --region ${{ env.AWS_REGION }}
+
+      - name: Update Verification Service
+        run: |
+          aws ecs update-service --cluster production-iap-cluster \
+                                 --service production-iap-verification \
+                                 --force-new-deployment \
+                                 --region ${{ env.AWS_REGION }}
+
+      - name: Wait for Deployment
+        run: |
+          aws ecs wait services-stable --cluster production-iap-cluster \
+                                      --services production-iap-backend \
+                                                 production-iap-frontend \
+                                      --region ${{ env.AWS_REGION }}
+
+  smoke-test:
+    name: Run Smoke Tests
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test Backend Health
+        run: |
+          response=$(curl -s -o /dev/null -w "%{http_code}" https://api.${{ secrets.DOMAIN }}/health)
+          if [ $response != "200" ]; then
+            echo "Backend health check failed with status $response"
+            exit 1
+          fi
+
+      - name: Test Frontend
+        run: |
+          response=$(curl -s -o /dev/null -w "%{http_code}" https://${{ secrets.DOMAIN }})
+          if [ $response != "200" ]; then
+            echo "Frontend health check failed with status $response"
+            exit 1
+          fi

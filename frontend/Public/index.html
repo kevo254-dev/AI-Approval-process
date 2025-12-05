@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+
+    <title>Instant Approval – Pre-Construction Checklist Nairobi</title>
+
+    <!-- Favicon (you can replace with your own building icon) -->
+    <link rel="icon" href="/favicon.png" type="image/png" />
+
+    <!-- Fonts for architectural/engineering theme -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="preconnect"
+      href="https://fonts.gstatic.com"
+      crossorigin
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- SEO + Trust -->
+    <meta
+      name="description"
+      content="Instant Approval – A modern pre-construction checklist and compliance workflow for Nairobi County. Streamlined architectural, structural and engineering approvals."
+    />
+    <meta
+      name="keywords"
+      content="pre-construction checklist Nairobi, architectural approvals Kenya, building plans, engineering compliance, construction workflow Nairobi"
+    />
+    <meta name="theme-color" content="#0A2342" />
+
+    <!-- Social Preview -->
+    <meta property="og:title" content="Instant Approval – Nairobi Pre-Construction Checklist" />
+    <meta property="og:description" content="Automated architectural & engineering workflow for faster building approvals in Kenya." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-image.png" />
+
+    <!-- Minimal loading style -->
+    <style>
+      body {
+        margin: 0;
+        font-family: 'Inter', sans-serif;
+        background: #f4f6f8;
+      }
+
+      /* Blueprint-style grid loading background */
+      #root::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image: linear-gradient(#ccd3df 1px, transparent 1px),
+                          linear-gradient(90deg, #ccd3df 1px, transparent 1px);
+        background-size: 40px 40px;
+        opacity: 0.3;
+        z-index: -1;
+      }
+
+      /* Loading state before React mounts */
+      .loading-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #0A2342;
+        font-size: 1.2rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root">
+      <div class="loading-screen">
+        Loading Instant Approval...
+      </div>
+    </div>
+  </body>
+</html>
